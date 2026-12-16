@@ -13,7 +13,7 @@ for p in ("app", "db", "ai"):
 PAGES = {
     "customer": ["customer_shop", "customer_cart", "customer_orders", "customer_profile"],
     "staff": ["staff_picking", "staff_dispatch", "staff_warehouse"],
-    "manager": ["manager_dashboard", "manager_supply", "manager_crm", "manager_ai", "manager_users"],
+    "manager": ["manager_dashboard", "manager_supply", "manager_crm", "manager_ai", "manager_users", "manager_demo"],
 }
 USERS = {"customer": ("customer2", 2), "staff": ("staff1", None), "manager": ("manager1", None)}
 
@@ -54,3 +54,31 @@ def test_wrong_role_is_blocked_on_the_page(role, page, dbfile):
     at.session_state["user"] = {"user_id": 1, "username": name, "role": role, "customer_id": cid, "display_name": name}
     at.run()
     assert any("Access denied" in e.value for e in at.error)
+
+
+def test_reset_demo_data_restores_story(dbfile):
+    import sqlite3
+    db_utils = sys.modules["db_utils"]
+    c = sqlite3.connect(dbfile)
+    c.row_factory = sqlite3.Row
+    eggs = c.execute("SELECT product_id FROM products WHERE name='Eggs (10 pcs)'").fetchone()[0]
+    addr = {"zone_id": 1, "address_type": "apartment", "street": "Abay", "building": "1", "entrance": "1", "floor": "1",
+            "apartment": "1", "landmark": "", "lat": 43.25, "lon": 76.92}
+    db_utils.place_order(c, 2, {eggs: 8}, addr, "kaspi_sim")
+    assert c.execute("SELECT segment FROM customers WHERE customer_id=2").fetchone()[0] != "At risk"
+    c.close()
+    at = AppTest.from_file(str(ROOT / "app" / "pages" / "manager_demo.py"), default_timeout=90)
+    at.session_state["user"] = {"user_id": 4, "username": "manager1", "role": "manager", "customer_id": None, "display_name": "m"}
+    at.run()
+    assert at.button[0].disabled                         # needs the checkbox first
+    at.checkbox[0].check().run()
+    at.button[0].click().run()
+    assert not at.exception
+    c = sqlite3.connect(dbfile)
+    c.row_factory = sqlite3.Row
+    assert c.execute("SELECT segment FROM customers WHERE customer_id=2").fetchone()[0] == "At risk"
+    assert db_utils.customer_promo(c, 2)["code"] == "COMEBACK15"
+    r = c.execute("SELECT i.on_hand - i.reserved a, p.reorder_point r FROM products p JOIN inventory i USING(product_id) "
+                  "WHERE p.name='Eggs (10 pcs)'").fetchone()
+    assert 0 < r["a"] - r["r"] <= 8
+    c.close()

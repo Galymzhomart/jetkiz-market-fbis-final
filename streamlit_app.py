@@ -43,6 +43,7 @@ PAGES = {
         st.Page("app/pages/manager_crm.py", title="CRM & promos", icon="🤝"),
         st.Page("app/pages/manager_ai.py", title="AI demand forecast", icon="🔮"),
         st.Page("app/pages/manager_users.py", title="Users", icon="👥"),
+        st.Page("app/pages/manager_demo.py", title="Demo tools", icon="🧰"),
     ],
 }
 
