@@ -1,176 +1,95 @@
-# Jetkiz Delivery – Information System Prototype
+# Jetkiz Market — one system, one database
 
-Endterm group project, course **Information Systems in Business (FBIS)**, KBTU, Almaty.
-Instructor: Saimasaeva Sholpan.
+FBIS final project (KBTU). **Jetkiz Market** is a *fictional, representative composite* small grocery delivery service in
+Almaty with its own dark store (warehouse), ~8 main suppliers, couriers, packers, a dispatcher and a manager.
+It grows out of our Endterm project *Jetkiz Delivery* (which delivered from restaurants).
+**All data is synthetic (seed 42). Payment is TEST MODE only — no real money, no real cards.**
 
-Team: Nuraslanbek Yessentur (team lead), Adiz Ashirbekov, Alikhan Murat, Galymzhomart Bekmuratov, Didar Bakir.
+> Client's words: *"Our work is slow, our customers are not satisfied with our service and our competitors are growing."*
+> The system fixes three problems: (1) slow manual orders and packing, (2) products run out / no reorder in time,
+> (3) customers leave — no personal offers, late deliveries because of bad addresses.
 
-**Jetkiz Delivery** is a fictional name for a representative composite food and grocery delivery service in Almaty
-(~30 partners, 58 couriers, 2 dispatchers). Today orders are handled by hand (WhatsApp, calls, Excel): couriers
-cannot find addresses, orders are late, couriers wait without work, and the manager has no data.
-We designed an information system and built a working prototype:
+**Live app:** [APP LINK — to fill after deploy]  ·  Main file for deploy: `streamlit_app.py`
 
-- **Customer:** order with an address check (entrance, floor, landmark, map point), tracking, rating.
-- **Dispatcher:** queue of new orders, recommended courier in one click, late orders.
-- **Courier:** my orders with full address, status buttons with timestamps, "report problem".
-- **Manager:** BI dashboard (6 main KPIs + 2 supporting metrics) and an AI demand forecast → courier shift plan approved by a human.
+## Demo accounts
 
-The data is a **synthetic dataset generated with realistic distributions based on the team's courier experience** (seed = 42).
+| Role | Username / password | What you see |
+|---|---|---|
+| Customer (regular) | `customer1` / `customer123` | shop, cart, orders, profile |
+| Customer (**At risk** group) | `customer2` / `customer123` | same, plus the **COMEBACK15** promo (−15%) |
+| Staff (warehouse + courier desk) | `staff1` / `staff123` | packing queue, couriers & delivery, warehouse |
+| Manager | `manager1` / `manager123` | dashboard, supply chain, CRM, AI forecast, users |
 
-## Deliverables (where to find each part of the task)
+Each role sees only its own pages, and every page checks the role again (not only the menu). New customers can register on the login page.
 
-| Task item | File |
+## Run locally
+
+1. Install Python 3.12. Double-click **`start_demo.bat`** (first start installs libraries, 2–4 min), open http://localhost:8501.
+   Manual way: `pip install -r requirements.txt` then `streamlit run streamlit_app.py`.
+2. The database `db/jetkiz_market.db` is in the repo. If the file is missing, the app creates and fills it by itself (needs ~3 s).
+3. **`reset_demo.bat`** (or `python db/generate_data.py`) resets all data to the starting demo state. Do this before every demo.
+4. On a phone in the same Wi-Fi: open the *Network URL* that Streamlit prints. Customer pages are made for a phone screen.
+5. Tests: `pip install -r requirements-dev.txt` then `python -m pytest -q` (logic + every page for every role).
+
+## Test the demo story (≈ 5 min, one story across all parts)
+
+| # | Who | Do this | You should see |
+|---|---|---|---|
+| 1 | `customer2` (phone) | Log in | Promo banner **COMEBACK15 −15%** (group *At risk*) |
+| 2 | `customer2` | Shop → search `Eggs` → badge "Only 37 left" → **Add** | Cart opens with promo discount line |
+| 3 | `customer2` | Cart: quantity **8**, saved address, pay with **test card** `1111 …` → declined; then `4242 4242 4242 4242` | "TEST MODE" banner; order paid; stock of Eggs 37 → 29 |
+| 4 | `staff1` | Warehouse & stock | 🔴 **LOW STOCK** list now contains Eggs (29 ≤ reorder point 31) — 4 items instead of 3 |
+| 5 | `staff1` | Packing queue → **Start packing** → **Packed → ready** | Order status `packing` → `ready` |
+| 6 | `staff1` | Couriers & delivery → **Assign recommended courier** → *Courier screen* → **Picked up** → **Delivered** | `ready` → `out_for_delivery` → `delivered` |
+| 7 | `customer2` | My orders | Timeline with a time for every step, courier name |
+| 8 | `manager1` | Dashboard | Revenue and orders up; **Low-stock items = 4**; "Promo codes used today = 1" |
+| 9 | `manager1` | Supply chain → Reorder suggestions | Eggs: suggested quantity from the **AI forecast** + supplier. **Create purchase order** (draft) |
+| 10 | `manager1` | Purchase orders → **Mark as sent** | PO `draft → sent` |
+| 11 | `staff1` | Warehouse → **Receive goods** | Stock grows (movement `purchase_receipt`); the Eggs alert disappears |
+| 12 | `manager1` | CRM & promos | Promo usage counter +1; customer2 moved from *At risk* to *Regular* |
+
+## Requirement → where in the system
+
+| Requirement (course topic) | Where |
 |---|---|
-| **Short report (6–8 pages)** | [report/Jetkiz_Endterm_Report.docx](report/Jetkiz_Endterm_Report.docx) |
-| **Presentation (7 slides)** | [slides/Jetkiz_Endterm_Presentation.pptx](slides/Jetkiz_Endterm_Presentation.pptx) |
-| Part 1 – strategy, Value Chain, Five Forces, 10 requirements | [docs/02_part1_strategy.md](docs/02_part1_strategy.md), [diagrams/value_chain.png](diagrams/value_chain.png) |
-| Part 2 – BPMN AS-IS / TO-BE, IS types, ERD, architecture, plan | [docs/03_part2_design.md](docs/03_part2_design.md), [diagrams/](diagrams/) |
-| Part 3 – **working prototype** | [app/](app/) – run with `start_demo.bat` (see Quick start) |
-| Part 3 – dataset (12,124 orders, 10 tables) | [db/jetkiz.db](db/jetkiz.db), [db/schema.sql](db/schema.sql), [db/generate_data.py](db/generate_data.py) |
-| Part 3 – 10 SQL queries with business questions | [db/queries.sql](db/queries.sql), results: [docs/sql_results.md](docs/sql_results.md) |
-| Part 3 – BI dashboard (screenshots) | [screenshots/10_dashboard.png](screenshots/10_dashboard.png), [docs/04_part3_prototype.md](docs/04_part3_prototype.md) |
-| Part 4 – AI demand forecast (notebook) | [ai/demand_forecasting.ipynb](ai/demand_forecasting.ipynb) |
-| Part 4 – change management and business case | [docs/05_part4_ai_change.md](docs/05_part4_ai_change.md) |
-| References (10 sources, APA 7) | [docs/references.md](docs/references.md) |
-| Contribution statement | [docs/contribution_statement.md](docs/contribution_statement.md) + commit history of this repository |
-| Requirements checklist (task → file) | [docs/00_requirements_checklist.md](docs/00_requirements_checklist.md) |
+| **Core data & ERP** — one DB: customers, products, suppliers, orders, stock; new order updates stock and sales | `db/schema.sql` (20 tables); `db_utils.place_order` writes off stock (`stock_movements` type `sale`) and sales totals appear on the dashboard at once; tests `test_market.py` |
+| **Main business process** with a status | `orders.status` + `order_status_history` (time of each step): new → paid → packing → ready → out_for_delivery → delivered (+ cancelled). Pages: Packing queue, Couriers & delivery, customer tracking timeline |
+| **Supply chain** — low-stock alert, reorder suggestion, supplier list with lead times | Warehouse (red alert) + dashboard badge; Manager → Supply chain: alerts, reorder suggestions, purchase orders draft → sent → received, suppliers (20 suppliers: 8 main + 12 backup) |
+| **CRM** — groups, history per customer, automatic promo | Manager → CRM & promos: New / Regular / VIP / At risk (simple rules), customer page, promo `COMEBACK15` shown to the customer and applied in the cart; `orders.promo_code`; usage counter |
+| **Customer screens** (e-commerce + mobile, test payment, tracking) | Customer pages: Shop (categories, search, stock labels), Cart & checkout (address check, promo, delivery fee by zone, TEST payment), My orders (tracking + rating); phone layout tested at 390×844 |
+| **Dashboard** — 4 numbers + decision | Manager → Dashboard: Revenue; Orders + on-time rate; Low-stock items; Repeat-customer rate; each with "Decision it supports"; "Today (live)" block |
+| **AI feature** | Manager → AI demand forecast: Gradient Boosting vs seasonal baseline per product, MAE on a time split, 14-day chart; the forecast feeds the reorder quantity (human decides) |
+| **Users and roles** — login for 3 roles | `users` table (PBKDF2 hashed passwords), login/logout, `st.navigation` per role + `require_role` on every page |
+| 3 slides, who did what | `slides/Jetkiz_Market_Final.pptx` (built by `slides/build_slides.py`), `docs/who_did_what.md` |
 
-## Quick start (Windows)
+## How the numbers are defined
 
-**Easiest way:** double-click `start_demo.bat` (first start installs libraries, 3–5 min). `reset_demo.bat` resets the demo database.
+- **Available stock** = on hand − reserved. **Low stock** = available ≤ reorder point.
+- **Reorder quantity** = forecast demand over (supplier lead time + 7 review days) + safety stock − available − already on order.
+- **Groups:** At risk = no order for 30+ days; VIP = 20+ orders or 150 000 ₸+; Regular = 2+ orders; New = 0–1 orders.
+- **Revenue** = total of orders that are paid and not cancelled. **On-time** = delivered within 45 min of ordering.
+  **Repeat-customer rate** = share of customers with 2+ orders in the selected period.
+- **AI:** time split, last 21 days = test. MAE (units per product per day) is shown next to the baseline. On this synthetic data the
+  model is only slightly better than the baseline per product-day — sales are random around a weekly pattern; we show it honestly.
 
-### Manual start (PowerShell)
+## Deploy to Streamlit Community Cloud (EN, short)
 
-Python 3.11 or newer is needed.
+1. Push this folder to a **public GitHub repo** (the file `db/jetkiz_market.db` is committed).
+2. Go to https://share.streamlit.io → **New app** → choose the repo → branch `main` → main file path `streamlit_app.py`.
+3. **Advanced settings** → Python version **3.12** → **Deploy**. Put the link into this README (`[APP LINK]`).
+4. Note: on the cloud the database is reset when the app restarts (orders made during the demo are lost on restart).
 
-```powershell
-cd C:\projects\jetkiz
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python db\generate_data.py
-streamlit run app\Home.py
-```
+### Деплой (RU, кратко)
+1. Залить папку в публичный репозиторий GitHub (база `db/jetkiz_market.db` уже в репозитории).
+2. share.streamlit.io → **New app** → репозиторий → ветка `main` → файл `streamlit_app.py`.
+3. **Advanced settings** → Python **3.12** → **Deploy**. Ссылку вписать в README вместо `[APP LINK]`.
+4. После перезапуска приложения база возвращается к исходной (заказы, сделанные на демо, не сохраняются) — для защиты это нормально.
 
-The app opens at <http://localhost:8501>. Choose a role in the sidebar.
-If PowerShell blocks `Activate.ps1`, run once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+## Honest notes
 
-### macOS / Linux
+- Company, people, suppliers and phone numbers are fictional; numbers are estimates or synthetic. Competitor facts: see slide 2 ([VERIFY] marked).
+- Payment: only public test card numbers are accepted; Kaspi is a simulation; cash is "pay to the courier". No payment API is connected.
+- Stock `reserved` is used for a short moment during checkout; payment converts the reservation into a sale.
+- We used an AI assistant (Claude) to help write code and documents. The team reviewed and tested the result.
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python db/generate_data.py
-streamlit run app/Home.py
-```
-
-### Other commands
-
-| Command | What it does |
-|---|---|
-| `python db/generate_data.py` | Re-creates `db/jetkiz.db` (also resets the demo; works while the app is running) |
-| `python db/run_queries.py` | Runs the 10 SQL queries, saves `docs/sql_results.md` |
-| `python -m pytest -q` | 19 tests (logic + every page) on a copy of the database |
-| `python ai/build_notebook.py` | Re-builds and executes `ai/demand_forecasting.ipynb` (or open it in Jupyter / VS Code) |
-| `python report/metrics.py` | Collects all KPI and AI numbers into `report/metrics.json` |
-| `python report/build_report.py` | Builds `report/Jetkiz_Endterm_Report.docx` |
-| `python slides/build_slides.py` | Builds `slides/Jetkiz_Endterm_Presentation.pptx` |
-| `python screenshots/take_screenshots.py` | With the app running: plays the full demo in Chrome and saves screenshots |
-| `python diagrams/build_bpmn.py` | Re-generates the BPMN XML files |
-
-### Diagrams (PNG export)
-
-- **Mermaid** (`value_chain.mmd`, `erd.mmd`, `architecture.mmd`): `npx -p @mermaid-js/mermaid-cli mmdc -i diagrams/erd.mmd -o diagrams/erd.png -s 2`
-  or paste the text into <https://mermaid.live> and download PNG.
-- **BPMN** (`bpmn_as_is.bpmn`, `bpmn_to_be.bpmn`): `npx bpmn-to-image "diagrams/bpmn_as_is.bpmn;diagrams/bpmn_as_is.png"`,
-  or open the file in <https://demo.bpmn.io> (drag and drop) → menu → *Download as PNG/SVG*. Also opens in Camunda Modeler.
-
-## Project structure
-
-```
-Endterm.docx            task text
-README.md, CLAUDE.md    this file, short context for AI-assisted sessions
-requirements.txt        Python packages with versions
-docs/                   all written parts (Part 1-4), checklist, references, defense guide (RU)
-diagrams/               value chain, BPMN AS-IS/TO-BE (BPMN 2.0 XML + PNG), ERD, architecture
-db/                     schema.sql, generate_data.py, jetkiz.db, queries.sql, run_queries.py
-app/                    Streamlit prototype: Home.py, pages/, db_utils.py (logic), ui.py
-ai/                     forecast.py (model), demand_forecasting.ipynb (executed notebook)
-report/                 build_report.py -> Jetkiz_Endterm_Report.docx, metrics.py, business_case.py
-slides/                 build_slides.py -> Jetkiz_Endterm_Presentation.pptx
-screenshots/            app screenshots + take_screenshots.py
-tests/                  pytest tests
-```
-
-## Team and roles
-
-| Member | Role |
-|---|---|
-| Nuraslanbek Yessentur | Team lead, Part 1 (strategy, requirements), report editor, defense coordinator |
-| Adiz Ashirbekov | Business analyst: BPMN AS-IS/TO-BE, IS types, implementation plan, change management |
-| Alikhan Murat | Database engineer: ERD, schema, dataset generation, SQL queries |
-| Galymzhomart Bekmuratov | App developer: Streamlit prototype |
-| Didar Bakir | BI and AI: dashboard, AI demand forecasting notebook, business case |
-
-## How each member contributes
-
-Each member is responsible for their files and makes their own commits from their own GitHub account.
-
-| Member | Files |
-|---|---|
-| Nuraslanbek Yessentur | `docs/02_part1_strategy.md`, `docs/01_research/assumptions.md`, `diagrams/value_chain.mmd`, `report/build_report.py`, `docs/defense_guide_RU.md`, `docs/00_requirements_checklist.md` |
-| Adiz Ashirbekov | `diagrams/build_bpmn.py`, `diagrams/bpmn_as_is.*`, `diagrams/bpmn_to_be.*`, `docs/03_part2_design.md`, change management in `docs/05_part4_ai_change.md` |
-| Alikhan Murat | `db/` (schema, generator, queries), `diagrams/erd.*`, `docs/sql_results.md` |
-| Galymzhomart Bekmuratov | `app/`, `tests/`, `screenshots/`, `diagrams/architecture.*`, `docs/04_part3_prototype.md` |
-| Didar Bakir | `app/pages/6_Dashboard.py`, `app/pages/7_Demand_Forecast.py`, `ai/`, `report/metrics.py`, `report/business_case.py`, `slides/` |
-
-### Git for beginners (Windows)
-
-1. Install Git: <https://git-scm.com/download/win> (keep default options). Tell Git who you are (once):
-   ```powershell
-   git config --global user.name "Your Name"
-   git config --global user.email "you@example.com"
-   ```
-2. The team lead creates an empty GitHub repository and pushes the project (only once):
-   ```powershell
-   cd C:\projects\jetkiz
-   git remote add origin https://github.com/<team-lead>/jetkiz-delivery.git
-   git push -u origin main
-   ```
-   Then: GitHub → *Settings → Collaborators* → add the other 4 members.
-3. Every member clones the repository:
-   ```powershell
-   git clone https://github.com/<team-lead>/jetkiz-delivery.git
-   cd jetkiz-delivery
-   ```
-4. Create your own branch, for example:
-   ```powershell
-   git checkout -b alikhan-database
-   ```
-5. Edit **your** files, then save a commit:
-   ```powershell
-   git status
-   git add db/queries.sql
-   git commit -m "Add comment to query Q3"
-   ```
-6. Send the branch to GitHub:
-   ```powershell
-   git push -u origin alikhan-database
-   ```
-7. On GitHub press **Compare & pull request** → write what you changed → *Create pull request*.
-   Another member reviews and presses **Merge**.
-8. Before new work, get the latest version:
-   ```powershell
-   git checkout main
-   git pull
-   ```
-
-Tip: do not commit the `.venv` folder (it is in `.gitignore`). If two people changed the same line, Git shows a
-conflict – open the file, keep the right text, then `git add` and `git commit`.
-
-## Honesty notes
-
-- Evidence = experience of a team member who worked as a delivery courier in Almaty; all other numbers are estimates
-  (`docs/01_research/assumptions.md`) and are marked "(estimate)".
-- Dataset is synthetic (`seed=42`). All money values and market numbers are estimates and are marked as such.
+Repository map: see `CLAUDE.md`. ERD: `diagrams/erd.mmd`. Screenshots of the demo story: `screenshots/`.
