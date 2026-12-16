@@ -76,4 +76,7 @@ with tab3:
             rows.append(d[["order_id", "status", "zone", "customer", "courier", "minutes_open", "risk"]])
     import pandas as pd
     board = pd.concat(rows) if rows else pd.DataFrame()
-    st.dataframe(board, hide_index=True, width="stretch") if len(board) else st.success("No active orders.")
+    if len(board):
+        st.dataframe(board, hide_index=True, width="stretch")
+    else:
+        st.success("No active orders.")

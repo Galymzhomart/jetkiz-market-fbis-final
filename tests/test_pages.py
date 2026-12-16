@@ -82,3 +82,33 @@ def test_reset_demo_data_restores_story(dbfile):
                   "WHERE p.name='Eggs (10 pcs)'").fetchone()
     assert 0 < r["a"] - r["r"] <= 8
     c.close()
+
+
+def _all_text(at):
+    return " ".join(str(getattr(e, "value", "")) for e in list(at.markdown) + list(at.caption) + list(at.text) + list(at.success) + list(at.info))
+
+
+@pytest.mark.parametrize("role,page", [(r, p) for r, ps in PAGES.items() for p in ps])
+def test_no_stray_magic_output(role, page, dbfile):
+    # Streamlit "magic" prints any bare expression; a ternary like `st.x() if a else st.y()` would dump DeltaGenerator docs
+    at = run_page(page, role, dbfile)
+    assert "DeltaGenerator" not in _all_text(at)
+
+
+def test_dispatch_empty_board_shows_only_success(dbfile, tmp_path):
+    import sqlite3
+    empty = tmp_path / "empty.db"
+    shutil.copy(dbfile, empty)
+    con = sqlite3.connect(empty)
+    con.execute("DELETE FROM order_status_history WHERE order_id IN (SELECT order_id FROM orders WHERE status IN ('ready','out_for_delivery'))")
+    con.execute("UPDATE orders SET status='delivered' WHERE status IN ('ready','out_for_delivery')")
+    con.commit(); con.close()
+    import os
+    old = os.environ["JETKIZ_DB"]; os.environ["JETKIZ_DB"] = str(empty)
+    try:
+        at = run_page("staff_dispatch", "staff", empty)
+    finally:
+        os.environ["JETKIZ_DB"] = old
+    assert not at.exception
+    assert "DeltaGenerator" not in _all_text(at)
+    assert any("No active orders" in s.value for s in at.success)
