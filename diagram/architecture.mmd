@@ -1,0 +1,43 @@
+flowchart LR
+    subgraph U["Users"]
+        UC["Customer"]
+        UK["Courier"]
+        UD["Dispatcher"]
+        UM["Owner-manager"]
+    end
+    subgraph A["Applications (front end)"]
+        AC["Customer app / web<br/>order, map pin, tracking, rating"]
+        AK["Courier mobile app<br/>orders, statuses, call customer"]
+        AD["Dispatcher panel<br/>queue, recommendation, late orders"]
+        AB["BI dashboard + forecast page"]
+    end
+    subgraph C["Cloud in Kazakhstan (data stays in KZ)"]
+        API["Backend REST API<br/>orders, dispatch, auth and roles"]
+        DB[("PostgreSQL database<br/>10 tables, encrypted backups")]
+        AI["AI module<br/>demand forecast (scikit-learn)"]
+    end
+    subgraph I["External integrations (APIs)"]
+        G["2GIS maps + geocoding"]
+        P["Kaspi Pay / card payments"]
+        N["SMS / push notifications"]
+        W["WhatsApp Business API"]
+    end
+    UC --> AC
+    UK --> AK
+    UD --> AD
+    UM --> AB
+    AC & AK & AD & AB -->|HTTPS| API
+    API --> DB
+    AI --> DB
+    API --> AI
+    API --> G
+    API --> P
+    API --> N
+    API --> W
+
+    subgraph PR["Prototype in this project (offline, one laptop)"]
+        PS["Streamlit app<br/>5 role pages"] --> PDB[("SQLite<br/>db/jetkiz.db")]
+        PS --> PAI["ai/forecast.py"]
+    end
+    classDef proto fill:#fff3bf,stroke:#f08c00,stroke-width:2px,color:#000
+    class PS,PDB,PAI proto
