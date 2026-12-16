@@ -19,7 +19,8 @@ m1, m2, m3 = st.columns(3)
 m1.metric("MAE per product-day — AI model", f"{ev['mae_model']:.2f} units", border=True)
 m2.metric("MAE — baseline (4-week same-weekday avg)", f"{ev['mae_baseline']:.2f} units", border=True)
 gain = (1 - ev["mae_model"] / ev["mae_baseline"]) * 100
-m3.metric("Model vs baseline", f"{gain:+.1f}% error", "better" if gain > 0 else "worse", delta_color="normal" if gain > 0 else "inverse", border=True)
+m3.metric("Model vs baseline", f"{abs(gain):.1f}% " + ("lower" if gain > 0 else "higher") + " error", "model is better" if gain > 0 else "baseline is better",
+          delta_color="normal" if gain > 0 else "inverse", border=True)
 st.caption(f"Time split: trained on {ev['train_period'][0]} → {ev['train_period'][1]}, tested on the last 3 weeks "
            f"({ev['test_period'][0]} → {ev['test_period'][1]}). MAE = mean absolute error in units per product per day. "
            "Data is synthetic (random sales around a weekly pattern), so some noise cannot be predicted.")
