@@ -1,0 +1,24 @@
+# Jetkiz Delivery prototype - Python 3.11+ (tested with Python 3.12)
+# Install:  pip install -r requirements.txt
+
+# App and data
+streamlit==1.68.0
+pandas==3.1.2
+numpy==2.5.5
+plotly==7.2.0
+scikit-learn==1.9.1
+tabulate==0.10.0
+
+# Notebook
+ipykernel==7.4.0
+nbformat==5.11.1
+nbclient==0.11.0
+matplotlib==3.11.2
+
+# Report and slides
+python-docx==1.2.0
+python-pptx==1.0.2
+
+# Tests and screenshots
+pytest==9.2.0
+playwright==1.65.3

@@ -1,0 +1,123 @@
+erDiagram
+    zones ||--o{ customer_addresses : "contains"
+    zones ||--o{ partners : "located in"
+    zones ||--o{ couriers : "home zone"
+    zones ||--o{ orders : "delivered to"
+    zones ||--o{ courier_shifts : "planned for"
+    customers ||--o{ customer_addresses : "has"
+    customers ||--o{ orders : "places"
+    customers ||--o{ reviews : "writes"
+    customer_addresses ||--o{ orders : "used in"
+    partners ||--o{ orders : "prepares"
+    orders ||--|{ order_items : "contains"
+    orders ||--o| deliveries : "has"
+    orders ||--o| reviews : "gets"
+    couriers ||--o{ deliveries : "performs"
+    couriers ||--o{ courier_shifts : "works"
+
+    zones {
+        INTEGER zone_id PK
+        TEXT name
+        TEXT area_type
+        REAL address_difficulty
+        INTEGER delivery_fee_kzt
+        REAL center_lat
+        REAL center_lon
+    }
+    customers {
+        INTEGER customer_id PK
+        TEXT full_name
+        TEXT phone
+        TEXT created_at
+        TEXT preferred_language
+    }
+    customer_addresses {
+        INTEGER address_id PK
+        INTEGER customer_id FK
+        INTEGER zone_id FK
+        TEXT address_type
+        TEXT street
+        TEXT building
+        TEXT entrance
+        TEXT floor
+        TEXT apartment
+        TEXT landmark
+        REAL lat
+        REAL lon
+        INTEGER is_verified
+    }
+    partners {
+        INTEGER partner_id PK
+        TEXT name
+        TEXT category
+        INTEGER zone_id FK
+        INTEGER avg_prep_min
+        REAL commission_rate
+        TEXT phone
+    }
+    couriers {
+        INTEGER courier_id PK
+        TEXT full_name
+        TEXT phone
+        TEXT vehicle_type
+        INTEGER home_zone_id FK
+        TEXT hired_at
+        INTEGER is_online
+    }
+    courier_shifts {
+        INTEGER shift_id PK
+        INTEGER courier_id FK
+        INTEGER zone_id FK
+        TEXT shift_date
+        INTEGER start_hour
+        INTEGER end_hour
+        TEXT source
+        TEXT status
+        TEXT approved_by
+    }
+    orders {
+        INTEGER order_id PK
+        INTEGER customer_id FK
+        INTEGER partner_id FK
+        INTEGER address_id FK
+        INTEGER zone_id FK
+        TEXT channel
+        TEXT payment_method
+        TEXT created_at
+        INTEGER items_total_kzt
+        INTEGER delivery_fee_kzt
+        TEXT status
+        TEXT cancel_reason
+        TEXT comment
+    }
+    order_items {
+        INTEGER order_item_id PK
+        INTEGER order_id FK
+        TEXT item_name
+        INTEGER quantity
+        INTEGER unit_price_kzt
+    }
+    deliveries {
+        INTEGER delivery_id PK
+        INTEGER order_id FK
+        INTEGER courier_id FK
+        TEXT assigned_at
+        TEXT accepted_at
+        TEXT ready_at
+        TEXT picked_up_at
+        TEXT delivered_at
+        INTEGER promised_minutes
+        REAL delivery_minutes
+        INTEGER is_late
+        TEXT delay_reason
+        TEXT issue_reported
+        TEXT assigned_by
+    }
+    reviews {
+        INTEGER review_id PK
+        INTEGER order_id FK
+        INTEGER customer_id FK
+        INTEGER rating
+        TEXT comment
+        TEXT created_at
+    }

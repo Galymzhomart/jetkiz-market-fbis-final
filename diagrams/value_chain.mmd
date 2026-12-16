@@ -1,0 +1,28 @@
+flowchart TB
+    subgraph SUP["SUPPORT ACTIVITIES"]
+        direction LR
+        S1["Firm infrastructure<br/>owner-manager, finance, partner contracts<br/>IT: BI dashboard, KPIs instead of guesses"]
+        S2["Human resources<br/>courier hiring and shifts<br/>IT: AI forecast -> fair shift plan"]
+        S3["Technology<br/>today: WhatsApp + Excel<br/>IT: one order system + database"]
+        S4["Procurement<br/>partner agreements, bags, phones<br/>IT: partner prep-time data"]
+    end
+    subgraph PRI["PRIMARY ACTIVITIES"]
+        direction LR
+        P1["Inbound logistics<br/>orders reach partners<br/>IT: auto-send order to partner"]
+        P2["OPERATIONS ★<br/>order intake + dispatch<br/>IT: address check at checkout,<br/>courier recommendation"]
+        P3["OUTBOUND LOGISTICS ★<br/>pick-up and delivery<br/>IT: verified address, courier app,<br/>status timestamps"]
+        P4["Marketing and sales<br/>app, web, phone, Instagram<br/>IT: channel revenue data"]
+        P5["SERVICE ★<br/>tracking, support, feedback<br/>IT: tracking, ratings, CRM"]
+        P1 --> P2 --> P3 --> P4 --> P5
+    end
+    SUP -.supports.-> PRI
+    PRI ==> M(["MARGIN<br/>fast + reliable delivery<br/>= loyal customers"])
+
+    classDef star fill:#ffe8cc,stroke:#e8590c,stroke-width:3px,color:#000
+    classDef normal fill:#e7f5ff,stroke:#1971c2,color:#000
+    classDef sup fill:#f1f3f5,stroke:#495057,color:#000
+    classDef margin fill:#d3f9d8,stroke:#2b8a3e,stroke-width:2px,color:#000
+    class P2,P3,P5 star
+    class P1,P4 normal
+    class S1,S2,S3,S4 sup
+    class M margin

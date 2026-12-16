@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+~$*
+
+# Claude Code local files
+.claude/settings.local.json
+
+# Temporary build files
+report/*.pdf
+*.tmp
+
+# Local helpers
+_parts/
+.git_backup/
+Endterm.docx
