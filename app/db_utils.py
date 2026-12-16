@@ -711,7 +711,8 @@ def recent_daily_demand(con, days: int = 28) -> dict[int, float]:
     return {r[0]: (r[1] or 0) / days for r in rows}
 
 
-def reorder_suggestions(con, forecast: dict[int, list[float]] | None = None, review_days: int = REVIEW_PERIOD_DAYS) -> pd.DataFrame:
+def reorder_suggestions(con, forecast: dict[int, list[float]] | None = None, review_days: int = REVIEW_PERIOD_DAYS,
+                        product_ids: list[int] | None = None) -> pd.DataFrame:
     """Reorder suggestion per low-stock product.
 
     quantity = forecast demand over (lead time + review period) days + safety stock - available - already on order.
@@ -719,7 +720,10 @@ def reorder_suggestions(con, forecast: dict[int, list[float]] | None = None, rev
     Supplier = the preferred one (fallback: shortest lead time, then lowest price).
     """
     inv = inventory_table(con)
-    inv = inv[(inv["available"] + inv["on_order"]) <= inv["reorder_point"]]
+    if product_ids is None:
+        inv = inv[(inv["available"] + inv["on_order"]) <= inv["reorder_point"]]
+    else:
+        inv = inv[inv["product_id"].isin(product_ids)]
     fallback = recent_daily_demand(con) if forecast is None else {}
     rows = []
     for r in inv.itertuples():
