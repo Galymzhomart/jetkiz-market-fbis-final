@@ -5,5 +5,8 @@ primaryColor = "#1f7a4d"
 [browser]
 gatherUsageStats = false
 
+[runner]
+magicEnabled = false
+
 [server]
 headless = true
