@@ -1,167 +1,143 @@
-"""Demand forecasting for Jetkiz Delivery (AI proof of concept).
+"""AI feature: daily demand forecast per product (Gradient Boosting vs a seasonal baseline).
 
-Goal: predict the number of orders per hour and zone, then turn it into the number of
-couriers needed (3 orders per courier-hour, assumption B2). The dispatcher reviews,
-changes and approves the plan (human-in-the-loop).
-
-Used by:  ai/demand_forecasting.ipynb  and  app/pages/7_Demand_Forecast.py
+Pipeline (all data comes from the shared database, table stock_movements, movement_type = 'sale'):
+  1. units sold per product and day (days without sales = 0);
+  2. features: weekday, weekend flag, week trend, category, and the product's own average demand
+     (overall and for the same weekday) learned from the TRAINING period only;
+  3. time-based split: the last 21 days are the test set; metric = MAE in units per product-day;
+  4. baseline = average of the same weekday in the last 4 weeks (seasonal naive);
+  5. the forecast for the next days feeds the reorder suggestion in supply chain
+     (db_utils.reorder_suggestions). The manager decides whether to create the purchase order (human-in-the-loop).
 """
 from __future__ import annotations
 
-import math
 import sqlite3
-import sys
 from datetime import date, timedelta
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import GradientBoostingRegressor
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "db"))
-from reference_data import HISTORY_END, HISTORY_START, ORDERS_PER_COURIER_HOUR  # noqa: E402
-
-DB_PATH = ROOT / "db" / "jetkiz.db"
-HOURS = list(range(9, 23))           # working hours 09:00-23:00 (orders start 9..22)
-TEST_DAYS = 21                       # last 3 weeks are the test set (time-based split)
-LAGS = [7, 14, 21, 28]               # same hour, same weekday, 1-4 weeks ago
-FEATURES = ["hour", "dow", "is_weekend", "week_index"]   # + one-hot zone; lags are used only by the baseline
+TEST_DAYS = 21
+LAGS = [7, 14, 21, 28]
 RANDOM_STATE = 42
-PEAK_HOURS = [12, 13, 18, 19, 20]
-PLAN_BUFFER = 0.2                    # default safety buffer (+20%) in the shift plan
+HORIZON = 21
 
 
-# ------------------------------------------------------------------ data
-def load_hourly(con: sqlite3.Connection) -> pd.DataFrame:
-    """Orders per date x hour x zone (all orders created, also cancelled = real demand).
-    Missing combinations are filled with 0. Only the history period is used."""
+def load_daily(con: sqlite3.Connection, until: date | None = None) -> pd.DataFrame:
+    """Units sold per date x product (complete grid, zeros filled). Today is excluded (day not finished)."""
+    until = until or (date.today() - timedelta(days=1))
     raw = pd.read_sql_query(
-        """SELECT substr(created_at, 1, 10) AS date, CAST(strftime('%H', created_at) AS INTEGER) AS hour,
-                  zone_id, COUNT(*) AS orders
-           FROM orders WHERE substr(created_at, 1, 10) BETWEEN ? AND ?
-           GROUP BY 1, 2, 3""", con, params=(HISTORY_START.isoformat(), HISTORY_END.isoformat()))
-    zones = pd.read_sql_query("SELECT zone_id, name FROM zones", con)
-    dates = pd.date_range(HISTORY_START, HISTORY_END, freq="D").strftime("%Y-%m-%d")
-    grid = pd.MultiIndex.from_product([dates, HOURS, zones["zone_id"]], names=["date", "hour", "zone_id"]).to_frame(index=False)
-    out = grid.merge(raw, how="left", on=["date", "hour", "zone_id"]).fillna({"orders": 0})
-    out["orders"] = out["orders"].astype(float)
-    out["date"] = pd.to_datetime(out["date"])
-    return out.merge(zones, on="zone_id")
+        """SELECT substr(m.created_at, 1, 10) AS date, m.product_id, -SUM(m.qty) AS units
+           FROM stock_movements m WHERE m.movement_type IN ('sale', 'return') AND m.ref_type = 'order'
+           AND substr(m.created_at, 1, 10) <= ? GROUP BY 1, 2""", con, params=(until.isoformat(),))
+    raw["date"] = pd.to_datetime(raw["date"])
+    prods = pd.read_sql_query("SELECT product_id, category_id, name FROM products WHERE is_active = 1", con)
+    dates = pd.date_range(raw["date"].min(), pd.Timestamp(until), freq="D")
+    grid = pd.MultiIndex.from_product([dates, prods["product_id"]], names=["date", "product_id"]).to_frame(index=False)
+    out = grid.merge(raw, how="left", on=["date", "product_id"]).fillna({"units": 0})
+    out["units"] = out["units"].clip(lower=0).astype(float)
+    return out.merge(prods, on="product_id")
 
 
-def add_features(data: pd.DataFrame) -> pd.DataFrame:
-    """Calendar features for the model + lags (same hour and zone 7..28 days ago) for the baseline."""
-    d = data.sort_values(["zone_id", "hour", "date"]).copy()
+def _calendar(d: pd.DataFrame, origin: pd.Timestamp) -> pd.DataFrame:
+    d = d.copy()
     d["dow"] = d["date"].dt.day_of_week
     d["is_weekend"] = (d["dow"] >= 5).astype(int)
-    d["week_index"] = (d["date"] - pd.Timestamp(HISTORY_START)).dt.days // 7      # slow trend; weeks, not days, to avoid memorising single days
-    g = d.groupby(["zone_id", "hour"])["orders"]
-    for lag in LAGS:
-        d[f"lag_{lag}"] = g.shift(lag)
-    d["avg_4w"] = d[[f"lag_{lag}" for lag in LAGS]].mean(axis=1)
-    return d.sort_values(["date", "hour", "zone_id"]).reset_index(drop=True)
+    d["week_index"] = (d["date"] - origin).dt.days // 7
+    return d
 
 
-def model_matrix(d: pd.DataFrame) -> pd.DataFrame:
-    """Features for the model; zone is one-hot encoded."""
-    x = d[FEATURES].copy()
-    for z in sorted(d["zone_id"].unique()):
-        x[f"zone_{z}"] = (d["zone_id"] == z).astype(int)
+def _encode(train: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
+    """Product averages learned from the training rows only (no leakage from the test period)."""
+    return (train.groupby("product_id")["units"].mean().rename("prod_mean"),
+            train.groupby(["product_id", "dow"])["units"].mean().rename("prod_dow_mean"))
+
+
+def _matrix(d: pd.DataFrame, prod_mean: pd.Series, prod_dow: pd.Series, cats: list[int]) -> pd.DataFrame:
+    x = d[["dow", "is_weekend", "week_index"]].copy()
+    x["prod_mean"] = d["product_id"].map(prod_mean).fillna(0).values
+    keys = list(zip(d["product_id"], d["dow"]))
+    x["prod_dow_mean"] = [prod_dow.get(k, np.nan) for k in keys]
+    x["prod_dow_mean"] = x["prod_dow_mean"].fillna(x["prod_mean"])
+    for c in cats:
+        x[f"cat_{c}"] = (d["category_id"] == c).astype(int).values
     return x
 
 
 def make_model() -> GradientBoostingRegressor:
-    return GradientBoostingRegressor(n_estimators=300, max_depth=3, learning_rate=0.05,
-                                     subsample=0.8, random_state=RANDOM_STATE)
-
-
-# ------------------------------------------------------------------ evaluation
-def split(d: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Time-based split: the last TEST_DAYS days are the test set, everything before is training data."""
-    cutoff = pd.Timestamp(HISTORY_END) - pd.Timedelta(days=TEST_DAYS - 1)
-    return d[d["date"] < cutoff].copy(), d[d["date"] >= cutoff].copy()
-
-
-def mape(actual: pd.Series, pred: pd.Series) -> float:
-    """Mean absolute percentage error, only for rows where actual > 0."""
-    mask = actual > 0
-    return float(np.mean(np.abs((actual[mask] - pred[mask]) / actual[mask])) * 100)
+    return GradientBoostingRegressor(n_estimators=200, max_depth=3, learning_rate=0.05, subsample=0.8,
+                                     random_state=RANDOM_STATE)
 
 
 def evaluate(con: sqlite3.Connection) -> dict:
-    """Train on the past, test on the last 3 weeks. Returns metrics and the test predictions."""
-    d = add_features(load_hourly(con))
-    train, test = split(d)
-    model = make_model().fit(model_matrix(train), train["orders"])
-    test = test.copy()
-    test["baseline"] = test["avg_4w"]                          # seasonal naive: mean of the last 4 same weekdays
-    test["model"] = np.clip(model.predict(model_matrix(test)), 0, None)
-    city = test.groupby(["date", "hour"])[["orders", "baseline", "model"]].sum().reset_index()
-    peak = city["hour"].isin(PEAK_HOURS)
-    need_actual = test["orders"].apply(couriers_needed)            # couriers really needed (no buffer)
-    rows = []
-    for col, label in [("baseline", "Baseline (4-week seasonal average)"), ("model", "Gradient Boosting model")]:
-        planned = test[col].apply(lambda f: couriers_needed(f, PLAN_BUFFER))
-        rows.append({
-            "method": label,
-            "MAE zone-hour (orders)": np.mean(np.abs(test["orders"] - test[col])),
-            "MAE city-hour (orders)": np.mean(np.abs(city["orders"] - city[col])),
-            "MAPE city-hour, all hours (%)": mape(city["orders"], city[col]),
-            "MAPE city-hour, peak hours (%)": mape(city.loc[peak, "orders"], city.loc[peak, col]),
-            "Under-staffed zone-hours (%)": 100 * np.mean(planned < need_actual),
-        })
-    metrics = pd.DataFrame(rows).round(2)
-    importance = pd.Series(model.feature_importances_, index=model_matrix(train).columns).sort_values(ascending=False)
-    return {"metrics": metrics, "test": test, "city": city, "train_rows": len(train), "test_rows": len(test),
+    """Train on the past, test on the last 3 weeks. Returns MAE of the model and of the baseline."""
+    d = load_daily(con)
+    origin = d["date"].min()
+    d = _calendar(d, origin).sort_values(["product_id", "date"])
+    g = d.groupby("product_id")["units"]
+    for lag in LAGS:
+        d[f"lag_{lag}"] = g.shift(lag)
+    d["baseline"] = d[[f"lag_{lag}" for lag in LAGS]].mean(axis=1)           # seasonal naive: same weekday, last 4 weeks
+    cutoff = d["date"].max() - pd.Timedelta(days=TEST_DAYS - 1)
+    train, test = d[d["date"] < cutoff].copy(), d[d["date"] >= cutoff].copy()
+    cats = sorted(d["category_id"].unique())
+    pm, pdw = _encode(train)
+    model = make_model().fit(_matrix(train, pm, pdw, cats), train["units"])
+    test["model"] = np.clip(model.predict(_matrix(test, pm, pdw, cats)), 0, None)
+    mae = {"model": float(np.mean(np.abs(test["units"] - test["model"]))),
+           "baseline": float(np.mean(np.abs(test["units"] - test["baseline"])))}
+    per_product = (test.assign(err_model=(test["units"] - test["model"]).abs(),
+                               err_base=(test["units"] - test["baseline"]).abs())
+                   .groupby(["product_id", "name"], as_index=False)
+                   .agg(avg_units=("units", "mean"), MAE_model=("err_model", "mean"), MAE_baseline=("err_base", "mean")))
+    daily_total = test.groupby("date")[["units", "model", "baseline"]].sum().reset_index()
+    return {"mae_model": mae["model"], "mae_baseline": mae["baseline"],
+            "mae_total_model": float(np.mean(np.abs(daily_total["units"] - daily_total["model"]))),
+            "mae_total_baseline": float(np.mean(np.abs(daily_total["units"] - daily_total["baseline"]))),
+            "per_product": per_product.round(2), "test": test, "train_rows": len(train), "test_rows": len(test),
             "train_period": (train["date"].min().date(), train["date"].max().date()),
-            "test_period": (test["date"].min().date(), test["date"].max().date()),
-            "importance": importance, "model": model}
+            "test_period": (test["date"].min().date(), test["date"].max().date())}
 
 
-# ------------------------------------------------------------------ forecasting future days
-def forecast_days(con: sqlite3.Connection, target: date) -> pd.DataFrame:
-    """Forecast every zone-hour of `target` (a date after the history).
-
-    The model is trained on the whole history. It uses only calendar features, so no
-    recursive forecasting is needed. The baseline is the average of the same weekday,
-    hour and zone over the last 4 weeks of history.
-    """
-    if target <= HISTORY_END:
-        raise ValueError("Target date must be after the history period")
-    hist = add_features(load_hourly(con))
-    model = make_model().fit(model_matrix(hist), hist["orders"])
-    zones = hist[["zone_id", "name"]].drop_duplicates()
-    rows = pd.MultiIndex.from_product([[pd.Timestamp(target)], HOURS, zones["zone_id"]],
-                                      names=["date", "hour", "zone_id"]).to_frame(index=False).merge(zones, on="zone_id")
-    rows["orders"] = np.nan
-    rows = add_features(rows)                                  # calendar features for the target day
-    rows["forecast"] = np.clip(model.predict(model_matrix(rows)), 0, None)
-    same_dow = hist[hist["dow"] == target.weekday()]
-    last4 = sorted(same_dow["date"].unique())[-4:]
-    base = same_dow[same_dow["date"].isin(last4)].groupby(["hour", "zone_id"])["orders"].mean().rename("baseline")
-    rows = rows.merge(base.reset_index(), on=["hour", "zone_id"], how="left")
-    return rows[["date", "hour", "zone_id", "name", "forecast", "baseline"]].reset_index(drop=True)
+def forecast_demand(con: sqlite3.Connection, horizon: int = HORIZON, start: date | None = None) -> pd.DataFrame:
+    """Forecast units per product for `horizon` days starting today. Trained on the whole history."""
+    hist = load_daily(con)
+    origin = hist["date"].min()
+    hist = _calendar(hist, origin)
+    cats = sorted(hist["category_id"].unique())
+    pm, pdw = _encode(hist)
+    model = make_model().fit(_matrix(hist, pm, pdw, cats), hist["units"])
+    start = start or date.today()
+    dates = pd.date_range(pd.Timestamp(start), periods=horizon, freq="D")
+    prods = hist[["product_id", "category_id", "name"]].drop_duplicates()
+    fut = pd.MultiIndex.from_product([dates, prods["product_id"]], names=["date", "product_id"]).to_frame(index=False)
+    fut = _calendar(fut.merge(prods, on="product_id"), origin)
+    fut["forecast"] = np.clip(model.predict(_matrix(fut, pm, pdw, cats)), 0, None)
+    # baseline: mean of the same weekday over the last 4 weeks of history
+    last4 = hist[hist["date"] > hist["date"].max() - pd.Timedelta(days=28)]
+    base = last4.groupby(["product_id", "dow"])["units"].mean().rename("baseline").reset_index()
+    fut = fut.merge(base, on=["product_id", "dow"], how="left")
+    return fut[["date", "product_id", "name", "forecast", "baseline"]].sort_values(["product_id", "date"]).reset_index(drop=True)
 
 
-def couriers_needed(forecast_orders: float, buffer: float = 0.0) -> int:
-    """forecast x (1 + buffer) / 3 orders per courier-hour, rounded up; 0 if almost no demand."""
-    if forecast_orders <= 0.2:
-        return 0
-    return math.ceil(forecast_orders * (1 + buffer) / ORDERS_PER_COURIER_HOUR)
+def forecast_dict(fc: pd.DataFrame) -> dict[int, list[float]]:
+    """{product_id: [units per day, starting today]} for db_utils.reorder_suggestions."""
+    return {int(pid): g.sort_values("date")["forecast"].tolist() for pid, g in fc.groupby("product_id")}
 
 
-def shift_plan(fc: pd.DataFrame, buffer: float = PLAN_BUFFER) -> pd.DataFrame:
-    """Recommended couriers per zone and hour (the dispatcher can edit it)."""
-    plan = fc.copy()
-    plan["couriers"] = plan["forecast"].apply(lambda f: couriers_needed(f, buffer))
-    return plan
+def history_for_product(con: sqlite3.Connection, product_id: int, days: int = 28) -> pd.DataFrame:
+    d = load_daily(con)
+    d = d[d["product_id"] == product_id]
+    return d[d["date"] > d["date"].max() - pd.Timedelta(days=days)][["date", "units"]]
 
 
 if __name__ == "__main__":
-    con = sqlite3.connect(DB_PATH)
-    res = evaluate(con)
-    print(res["metrics"].to_string(index=False))
-    print("train", res["train_period"], "test", res["test_period"])
-    fc = forecast_days(con, HISTORY_END + timedelta(days=1))
-    print(fc.groupby("hour")["forecast"].sum().round(1))
+    import sys
+    sys.path.insert(0, str(__file__).rsplit("ai", 1)[0] + "app")
+    import db_utils
+    c = db_utils.get_conn()
+    r = evaluate(c)
+    print("MAE per product-day  model:", round(r["mae_model"], 3), " baseline:", round(r["mae_baseline"], 3))
+    print("MAE total units/day  model:", round(r["mae_total_model"], 1), " baseline:", round(r["mae_total_baseline"], 1))
+    print(forecast_demand(c).head())

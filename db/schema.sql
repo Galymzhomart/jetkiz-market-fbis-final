@@ -1,144 +1,242 @@
--- Jetkiz Delivery: database schema (SQLite)
--- 10 tables. This file must match diagrams/erd.mmd exactly.
--- Timestamps are stored as ISO text 'YYYY-MM-DD HH:MM:SS' (local Almaty time).
-
-PRAGMA foreign_keys = ON;
-
+-- Jetkiz Market: one shared SQLite database for ERP, process, supply chain, CRM, e-commerce, BI and AI.
+-- All data is SYNTHETIC. Re-creating the schema drops old tables (used by generate_data.py).
+PRAGMA foreign_keys = OFF;
 DROP TABLE IF EXISTS reviews;
 DROP TABLE IF EXISTS deliveries;
+DROP TABLE IF EXISTS payments;
+DROP TABLE IF EXISTS order_status_history;
 DROP TABLE IF EXISTS order_items;
 DROP TABLE IF EXISTS orders;
-DROP TABLE IF EXISTS courier_shifts;
+DROP TABLE IF EXISTS promotions;
+DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS purchase_order_items;
+DROP TABLE IF EXISTS purchase_orders;
+DROP TABLE IF EXISTS stock_movements;
+DROP TABLE IF EXISTS inventory;
+DROP TABLE IF EXISTS product_suppliers;
+DROP TABLE IF EXISTS products;
+DROP TABLE IF EXISTS categories;
+DROP TABLE IF EXISTS suppliers;
 DROP TABLE IF EXISTS couriers;
-DROP TABLE IF EXISTS partners;
 DROP TABLE IF EXISTS customer_addresses;
 DROP TABLE IF EXISTS customers;
 DROP TABLE IF EXISTS zones;
+PRAGMA foreign_keys = ON;
 
--- Delivery zones = districts of Almaty
 CREATE TABLE zones (
-    zone_id            INTEGER PRIMARY KEY,
-    name               TEXT    NOT NULL UNIQUE,
-    area_type          TEXT    NOT NULL CHECK (area_type IN ('central', 'mixed', 'private_sector', 'new_residential')),
-    address_difficulty REAL    NOT NULL,          -- probability of an address problem (0..1), see assumptions C3
-    delivery_fee_kzt   INTEGER NOT NULL,
-    center_lat         REAL    NOT NULL,
-    center_lon         REAL    NOT NULL
+    zone_id          INTEGER PRIMARY KEY,
+    name             TEXT NOT NULL,
+    area_type        TEXT NOT NULL,
+    address_difficulty REAL NOT NULL,          -- base probability of an address problem
+    delivery_fee_kzt INTEGER NOT NULL,
+    center_lat       REAL NOT NULL,
+    center_lon       REAL NOT NULL
+);
+
+CREATE TABLE categories (
+    category_id INTEGER PRIMARY KEY,
+    name        TEXT NOT NULL UNIQUE,
+    icon        TEXT
+);
+
+CREATE TABLE products (
+    product_id    INTEGER PRIMARY KEY,
+    sku           TEXT NOT NULL UNIQUE,
+    name          TEXT NOT NULL,
+    category_id   INTEGER NOT NULL REFERENCES categories(category_id),
+    price_kzt     INTEGER NOT NULL CHECK (price_kzt > 0),
+    unit          TEXT NOT NULL,
+    reorder_point INTEGER NOT NULL,            -- alert when available <= reorder_point
+    safety_stock  INTEGER NOT NULL,
+    is_active     INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE suppliers (
+    supplier_id    INTEGER PRIMARY KEY,
+    name           TEXT NOT NULL,
+    phone          TEXT NOT NULL,
+    lead_time_days INTEGER NOT NULL,
+    rating         REAL NOT NULL,              -- 1..5
+    tier           TEXT NOT NULL DEFAULT 'main' CHECK (tier IN ('main', 'backup'))
+);
+
+CREATE TABLE product_suppliers (
+    product_id          INTEGER NOT NULL REFERENCES products(product_id),
+    supplier_id         INTEGER NOT NULL REFERENCES suppliers(supplier_id),
+    supplier_price_kzt  INTEGER NOT NULL,
+    lead_time_days      INTEGER NOT NULL,
+    is_preferred        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (product_id, supplier_id)
+);
+
+CREATE TABLE inventory (
+    product_id INTEGER PRIMARY KEY REFERENCES products(product_id),
+    on_hand    INTEGER NOT NULL CHECK (on_hand >= 0),
+    reserved   INTEGER NOT NULL DEFAULT 0 CHECK (reserved >= 0)
+);
+
+CREATE TABLE users (
+    user_id       INTEGER PRIMARY KEY,
+    username      TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,               -- pbkdf2_hmac sha256, hex
+    salt          TEXT NOT NULL,
+    role          TEXT NOT NULL CHECK (role IN ('customer', 'staff', 'manager')),
+    customer_id   INTEGER REFERENCES customers(customer_id),
+    display_name  TEXT NOT NULL,
+    created_at    TEXT NOT NULL
 );
 
 CREATE TABLE customers (
     customer_id        INTEGER PRIMARY KEY,
-    full_name          TEXT    NOT NULL,
-    phone              TEXT    NOT NULL UNIQUE,
-    created_at         TEXT    NOT NULL,
-    preferred_language TEXT    NOT NULL DEFAULT 'ru' CHECK (preferred_language IN ('ru', 'kk', 'en'))
+    full_name          TEXT NOT NULL,
+    phone              TEXT NOT NULL UNIQUE,
+    created_at         TEXT NOT NULL,
+    preferred_language TEXT NOT NULL DEFAULT 'ru',
+    segment            TEXT NOT NULL DEFAULT 'New' CHECK (segment IN ('New', 'Regular', 'VIP', 'At risk'))
 );
 
--- One customer can have several saved addresses (home, work)
 CREATE TABLE customer_addresses (
-    address_id     INTEGER PRIMARY KEY,
-    customer_id    INTEGER NOT NULL REFERENCES customers(customer_id),
-    zone_id        INTEGER NOT NULL REFERENCES zones(zone_id),
-    address_type   TEXT    NOT NULL CHECK (address_type IN ('apartment', 'private_house', 'office')),
-    street         TEXT    NOT NULL,
-    building       TEXT    NOT NULL,
-    entrance       TEXT,               -- подъезд
-    floor          TEXT,
-    apartment      TEXT,
-    landmark       TEXT,               -- ориентир, e.g. "green gate"
-    lat            REAL,
-    lon            REAL,
-    is_verified    INTEGER NOT NULL DEFAULT 0 CHECK (is_verified IN (0, 1))  -- 1 = checked by the system at checkout
+    address_id   INTEGER PRIMARY KEY,
+    customer_id  INTEGER NOT NULL REFERENCES customers(customer_id),
+    zone_id      INTEGER NOT NULL REFERENCES zones(zone_id),
+    address_type TEXT NOT NULL CHECK (address_type IN ('apartment', 'private_house', 'office')),
+    street       TEXT NOT NULL,
+    building     TEXT NOT NULL,
+    entrance     TEXT,
+    floor        TEXT,
+    apartment    TEXT,
+    landmark     TEXT,
+    lat          REAL NOT NULL,
+    lon          REAL NOT NULL,
+    is_verified  INTEGER NOT NULL DEFAULT 0
 );
 
-CREATE TABLE partners (
-    partner_id       INTEGER PRIMARY KEY,
-    name             TEXT    NOT NULL,
-    category         TEXT    NOT NULL CHECK (category IN ('restaurant', 'grocery')),
-    zone_id          INTEGER NOT NULL REFERENCES zones(zone_id),
-    avg_prep_min     INTEGER NOT NULL,     -- average preparation time in minutes
-    commission_rate  REAL    NOT NULL,     -- share of basket paid to Jetkiz
-    phone            TEXT    NOT NULL
+CREATE TABLE promotions (
+    promo_id       INTEGER PRIMARY KEY,
+    code           TEXT NOT NULL UNIQUE,
+    description    TEXT NOT NULL,
+    discount_pct   INTEGER NOT NULL,
+    target_segment TEXT NOT NULL,              -- customers of this group get it automatically
+    valid_from     TEXT NOT NULL,
+    valid_to       TEXT,
+    is_active      INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE couriers (
-    courier_id     INTEGER PRIMARY KEY,
-    full_name      TEXT    NOT NULL,
-    phone          TEXT    NOT NULL UNIQUE,
-    vehicle_type   TEXT    NOT NULL CHECK (vehicle_type IN ('foot', 'bike', 'car')),
-    home_zone_id   INTEGER NOT NULL REFERENCES zones(zone_id),
-    hired_at       TEXT    NOT NULL,
-    is_online      INTEGER NOT NULL DEFAULT 0 CHECK (is_online IN (0, 1))   -- on shift right now
-);
-
--- Worked shifts (history) and approved AI shift plans.
--- courier_id is NULL for an open slot from an approved plan (not yet filled by a courier).
-CREATE TABLE courier_shifts (
-    shift_id     INTEGER PRIMARY KEY,
-    courier_id   INTEGER REFERENCES couriers(courier_id),
-    zone_id      INTEGER NOT NULL REFERENCES zones(zone_id),
-    shift_date   TEXT    NOT NULL,          -- 'YYYY-MM-DD'
-    start_hour   INTEGER NOT NULL CHECK (start_hour BETWEEN 0 AND 23),
-    end_hour     INTEGER NOT NULL CHECK (end_hour BETWEEN 1 AND 24),
-    source       TEXT    NOT NULL CHECK (source IN ('manual', 'ai_plan')),
-    status       TEXT    NOT NULL CHECK (status IN ('completed', 'approved')),
-    approved_by  TEXT
+    courier_id   INTEGER PRIMARY KEY,
+    full_name    TEXT NOT NULL,
+    phone        TEXT NOT NULL,
+    vehicle_type TEXT NOT NULL,
+    home_zone_id INTEGER NOT NULL REFERENCES zones(zone_id),
+    hired_at     TEXT NOT NULL,
+    is_online    INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE orders (
-    order_id          INTEGER PRIMARY KEY,
-    customer_id       INTEGER NOT NULL REFERENCES customers(customer_id),
-    partner_id        INTEGER NOT NULL REFERENCES partners(partner_id),
-    address_id        INTEGER NOT NULL REFERENCES customer_addresses(address_id),
-    zone_id           INTEGER NOT NULL REFERENCES zones(zone_id),
-    channel           TEXT    NOT NULL CHECK (channel IN ('app', 'web', 'phone')),
-    payment_method    TEXT    NOT NULL CHECK (payment_method IN ('kaspi', 'card', 'cash')),
-    created_at        TEXT    NOT NULL,
-    items_total_kzt   INTEGER NOT NULL,
-    delivery_fee_kzt  INTEGER NOT NULL,
-    status            TEXT    NOT NULL CHECK (status IN ('new', 'assigned', 'accepted', 'picked_up', 'delivered', 'cancelled')),
-    cancel_reason     TEXT    CHECK (cancel_reason IN ('long_wait', 'customer_changed_mind', 'partner_closed', 'address_not_found')),
-    comment           TEXT
+    order_id         INTEGER PRIMARY KEY,
+    customer_id      INTEGER NOT NULL REFERENCES customers(customer_id),
+    address_id       INTEGER NOT NULL REFERENCES customer_addresses(address_id),
+    zone_id          INTEGER NOT NULL REFERENCES zones(zone_id),
+    channel          TEXT NOT NULL DEFAULT 'web',
+    created_at       TEXT NOT NULL,
+    status           TEXT NOT NULL CHECK (status IN ('new', 'paid', 'packing', 'ready', 'out_for_delivery',
+                                                     'delivered', 'cancelled')),
+    items_total_kzt  INTEGER NOT NULL,
+    promo_code       TEXT,
+    discount_kzt     INTEGER NOT NULL DEFAULT 0,
+    delivery_fee_kzt INTEGER NOT NULL,
+    total_kzt        INTEGER NOT NULL,
+    payment_method   TEXT NOT NULL CHECK (payment_method IN ('test_card', 'kaspi_sim', 'cash')),
+    comment          TEXT
 );
 
 CREATE TABLE order_items (
-    order_item_id   INTEGER PRIMARY KEY,
-    order_id        INTEGER NOT NULL REFERENCES orders(order_id),
-    item_name       TEXT    NOT NULL,
-    quantity        INTEGER NOT NULL CHECK (quantity > 0),
-    unit_price_kzt  INTEGER NOT NULL
+    order_item_id  INTEGER PRIMARY KEY,
+    order_id       INTEGER NOT NULL REFERENCES orders(order_id),
+    product_id     INTEGER NOT NULL REFERENCES products(product_id),
+    quantity       INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price_kzt INTEGER NOT NULL
 );
 
--- One delivery per order (created when a courier is assigned)
+-- every step of the main business process with its time (new -> paid -> packing -> ready -> out_for_delivery -> delivered)
+CREATE TABLE order_status_history (
+    history_id INTEGER PRIMARY KEY,
+    order_id   INTEGER NOT NULL REFERENCES orders(order_id),
+    status     TEXT NOT NULL,
+    changed_at TEXT NOT NULL,
+    changed_by TEXT
+);
+
+CREATE TABLE payments (
+    payment_id  INTEGER PRIMARY KEY,
+    order_id    INTEGER NOT NULL REFERENCES orders(order_id),
+    method      TEXT NOT NULL,
+    amount_kzt  INTEGER NOT NULL,
+    status      TEXT NOT NULL CHECK (status IN ('paid', 'pending_cash', 'failed', 'refunded')),
+    card_last4  TEXT,                          -- only the last 4 digits of a TEST card; nothing else is stored
+    created_at  TEXT NOT NULL,
+    test_mode   INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE stock_movements (
+    movement_id   INTEGER PRIMARY KEY,
+    product_id    INTEGER NOT NULL REFERENCES products(product_id),
+    movement_type TEXT NOT NULL CHECK (movement_type IN ('sale', 'purchase_receipt', 'adjustment', 'return')),
+    qty           INTEGER NOT NULL,            -- signed: sale < 0, receipt/return > 0
+    ref_type      TEXT,                        -- 'order' | 'purchase_order' | 'count'
+    ref_id        INTEGER,
+    created_at    TEXT NOT NULL,
+    created_by    TEXT
+);
+
+CREATE TABLE purchase_orders (
+    po_id       INTEGER PRIMARY KEY,
+    supplier_id INTEGER NOT NULL REFERENCES suppliers(supplier_id),
+    status      TEXT NOT NULL CHECK (status IN ('draft', 'sent', 'received')),
+    created_at  TEXT NOT NULL,
+    sent_at     TEXT,
+    received_at TEXT,
+    expected_at TEXT,
+    created_by  TEXT,
+    note        TEXT
+);
+
+CREATE TABLE purchase_order_items (
+    po_item_id    INTEGER PRIMARY KEY,
+    po_id         INTEGER NOT NULL REFERENCES purchase_orders(po_id),
+    product_id    INTEGER NOT NULL REFERENCES products(product_id),
+    qty           INTEGER NOT NULL CHECK (qty > 0),
+    unit_cost_kzt INTEGER NOT NULL
+);
+
 CREATE TABLE deliveries (
-    delivery_id       INTEGER PRIMARY KEY,
-    order_id          INTEGER NOT NULL UNIQUE REFERENCES orders(order_id),
-    courier_id        INTEGER NOT NULL REFERENCES couriers(courier_id),
-    assigned_at       TEXT    NOT NULL,
-    accepted_at       TEXT,
-    ready_at          TEXT,                 -- partner finished preparing
-    picked_up_at      TEXT,
-    delivered_at      TEXT,
-    promised_minutes  INTEGER NOT NULL DEFAULT 45,
-    delivery_minutes  REAL,                 -- delivered_at - orders.created_at
-    is_late           INTEGER CHECK (is_late IN (0, 1)),
-    delay_reason      TEXT    CHECK (delay_reason IN ('none', 'address_issue', 'restaurant_delay', 'courier_shortage', 'traffic')),
-    issue_reported    TEXT    CHECK (issue_reported IN ('address_issue', 'customer_unreachable', 'other')),
-    assigned_by       TEXT    NOT NULL DEFAULT 'dispatcher' CHECK (assigned_by IN ('dispatcher', 'system_recommendation'))
+    delivery_id      INTEGER PRIMARY KEY,
+    order_id         INTEGER NOT NULL UNIQUE REFERENCES orders(order_id),
+    courier_id       INTEGER NOT NULL REFERENCES couriers(courier_id),
+    assigned_at      TEXT NOT NULL,
+    picked_up_at     TEXT,
+    delivered_at     TEXT,
+    promised_minutes INTEGER NOT NULL,
+    delivery_minutes REAL,                     -- order created -> delivered
+    is_late          INTEGER,
+    delay_reason     TEXT,                     -- none | address_issue | courier_shortage | picking_delay | traffic
+    issue_reported   TEXT,
+    assigned_by      TEXT
 );
 
 CREATE TABLE reviews (
-    review_id    INTEGER PRIMARY KEY,
-    order_id     INTEGER NOT NULL UNIQUE REFERENCES orders(order_id),
-    customer_id  INTEGER NOT NULL REFERENCES customers(customer_id),
-    rating       INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
-    comment      TEXT,
-    created_at   TEXT    NOT NULL
+    review_id   INTEGER PRIMARY KEY,
+    order_id    INTEGER NOT NULL UNIQUE REFERENCES orders(order_id),
+    customer_id INTEGER NOT NULL REFERENCES customers(customer_id),
+    rating      INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    comment     TEXT,
+    created_at  TEXT NOT NULL
 );
 
--- Indexes for dashboard queries
-CREATE INDEX idx_orders_created   ON orders(created_at);
-CREATE INDEX idx_orders_zone      ON orders(zone_id);
-CREATE INDEX idx_orders_customer  ON orders(customer_id);
-CREATE INDEX idx_deliv_courier    ON deliveries(courier_id);
-CREATE INDEX idx_shifts_date      ON courier_shifts(shift_date);
+CREATE INDEX idx_orders_created ON orders(created_at);
+CREATE INDEX idx_orders_customer ON orders(customer_id);
+CREATE INDEX idx_orders_status ON orders(status);
+CREATE INDEX idx_items_order ON order_items(order_id);
+CREATE INDEX idx_items_product ON order_items(product_id);
+CREATE INDEX idx_moves_product ON stock_movements(product_id, created_at);
+CREATE INDEX idx_hist_order ON order_status_history(order_id);
