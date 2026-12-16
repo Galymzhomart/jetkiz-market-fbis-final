@@ -9,7 +9,7 @@ It grows out of our Endterm project *Jetkiz Delivery* (which delivered from rest
 > The system fixes three problems: (1) slow manual orders and packing, (2) products run out / no reorder in time,
 > (3) customers leave — no personal offers, late deliveries because of bad addresses.
 
-**Live app:** [APP LINK — to fill after deploy]  ·  Main file for deploy: `streamlit_app.py`
+**Live app:** https://jetkiz-market.streamlit.app  ·  Main file for deploy: `streamlit_app.py`
 
 ## Demo accounts
 
@@ -79,13 +79,13 @@ Each role sees only its own pages, and every page checks the role again (not onl
 
 1. Push this folder to a **public GitHub repo** (the file `db/jetkiz_market.db` is committed).
 2. Go to https://share.streamlit.io → **New app** → choose the repo → branch `main` → main file path `streamlit_app.py`.
-3. **Advanced settings** → Python version **3.12** → **Deploy**. Put the link into this README (`[APP LINK]`).
+3. **Advanced settings** → Python version **3.12** → **Deploy**. The live link is at the top of this README.
 4. Note: on the cloud the database is reset when the app restarts, and all users share one database. Use **Demo tools → Reset demo data** (manager1) before the demo.
 
 ### Деплой (RU, кратко)
 1. Залить папку в публичный репозиторий GitHub (база `db/jetkiz_market.db` уже в репозитории).
 2. share.streamlit.io → **New app** → репозиторий → ветка `main` → файл `streamlit_app.py`.
-3. **Advanced settings** → Python **3.12** → **Deploy**. Ссылку вписать в README вместо `[APP LINK]`.
+3. **Advanced settings** → Python **3.12** → **Deploy**. Ссылка на приложение уже в начале README.
 4. После перезапуска приложения база возвращается к исходной (заказы, сделанные на демо, не сохраняются) — для защиты это нормально.
 
 ## Honest notes
