@@ -36,19 +36,19 @@ with tab1:
                 st.rerun()
 
 with tab2:
-    st.caption("Courier app (demo): choose a courier and update the delivery status.")
-    cs = db.couriers(con)
-    busy = cs[cs["is_online"] == 1]
-    names = [f"#{x.courier_id} {x.full_name} · {x.zone_name}" for x in busy.itertuples()]
-    pick = st.selectbox("Courier", range(len(names)), format_func=lambda i: names[i], key="courier_pick")
-    cid = int(busy.iloc[pick]["courier_id"])
-    mine = db.courier_orders(con, cid)
-    if mine.empty:
-        st.info("No orders for this courier.")
-    for r in mine.itertuples():
+    st.caption("Courier app (demo): every courier with an active order is listed here. The courier picks the order up, "
+               "delivers it and can report an address problem.")
+    active = db.df(con, """SELECT o.order_id, o.status, d.courier_id, k.full_name AS courier, k.vehicle_type
+                           FROM deliveries d JOIN orders o ON o.order_id = d.order_id JOIN couriers k ON k.courier_id = d.courier_id
+                           WHERE o.status IN ('ready', 'out_for_delivery') ORDER BY o.created_at""")
+    if active.empty:
+        st.info("No courier has an active order. Assign a courier in the first tab.")
+    for r in active.itertuples():
         o = db.order_details(con, r.order_id)
+        cid = int(r.courier_id)
         with st.container(border=True):
-            st.markdown(f"**Order #{r.order_id}** · {ui.badge(db.STATUS_LABEL[r.status], 'info')}", unsafe_allow_html=True)
+            st.markdown(f"🛵 **{r.courier}** (#{cid}, {r.vehicle_type}) · **Order #{r.order_id}** · "
+                        f"{ui.badge(db.STATUS_LABEL[r.status], 'info')}", unsafe_allow_html=True)
             st.write(f"📍 {db.format_address(o)} · {o['zone_name']}")
             st.write(f"👤 {o['customer_name']} · {o['customer_phone']}")
             if o["issue_reported"]:

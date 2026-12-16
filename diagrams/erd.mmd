@@ -1,123 +1,67 @@
 erDiagram
-    zones ||--o{ customer_addresses : "contains"
-    zones ||--o{ partners : "located in"
+    categories ||--o{ products : has
+    products ||--|| inventory : "stock of"
+    products ||--o{ stock_movements : "every change"
+    products ||--o{ product_suppliers : "bought from"
+    suppliers ||--o{ product_suppliers : supplies
+    suppliers ||--o{ purchase_orders : receives
+    purchase_orders ||--o{ purchase_order_items : contains
+    products ||--o{ purchase_order_items : ordered
+    customers ||--o{ customer_addresses : has
+    customers ||--o{ orders : places
+    customers ||--o| users : "login (customer role)"
+    zones ||--o{ customer_addresses : in
+    zones ||--o{ orders : "delivery fee"
     zones ||--o{ couriers : "home zone"
-    zones ||--o{ orders : "delivered to"
-    zones ||--o{ courier_shifts : "planned for"
-    customers ||--o{ customer_addresses : "has"
-    customers ||--o{ orders : "places"
-    customers ||--o{ reviews : "writes"
-    customer_addresses ||--o{ orders : "used in"
-    partners ||--o{ orders : "prepares"
-    orders ||--|{ order_items : "contains"
-    orders ||--o| deliveries : "has"
-    orders ||--o| reviews : "gets"
-    couriers ||--o{ deliveries : "performs"
-    couriers ||--o{ courier_shifts : "works"
-
-    zones {
-        INTEGER zone_id PK
-        TEXT name
-        TEXT area_type
-        REAL address_difficulty
-        INTEGER delivery_fee_kzt
-        REAL center_lat
-        REAL center_lon
-    }
-    customers {
-        INTEGER customer_id PK
-        TEXT full_name
-        TEXT phone
-        TEXT created_at
-        TEXT preferred_language
-    }
-    customer_addresses {
-        INTEGER address_id PK
-        INTEGER customer_id FK
-        INTEGER zone_id FK
-        TEXT address_type
-        TEXT street
-        TEXT building
-        TEXT entrance
-        TEXT floor
-        TEXT apartment
-        TEXT landmark
-        REAL lat
-        REAL lon
-        INTEGER is_verified
-    }
-    partners {
-        INTEGER partner_id PK
-        TEXT name
-        TEXT category
-        INTEGER zone_id FK
-        INTEGER avg_prep_min
-        REAL commission_rate
-        TEXT phone
-    }
-    couriers {
-        INTEGER courier_id PK
-        TEXT full_name
-        TEXT phone
-        TEXT vehicle_type
-        INTEGER home_zone_id FK
-        TEXT hired_at
-        INTEGER is_online
-    }
-    courier_shifts {
-        INTEGER shift_id PK
-        INTEGER courier_id FK
-        INTEGER zone_id FK
-        TEXT shift_date
-        INTEGER start_hour
-        INTEGER end_hour
-        TEXT source
-        TEXT status
-        TEXT approved_by
-    }
-    orders {
-        INTEGER order_id PK
-        INTEGER customer_id FK
-        INTEGER partner_id FK
-        INTEGER address_id FK
-        INTEGER zone_id FK
-        TEXT channel
-        TEXT payment_method
-        TEXT created_at
-        INTEGER items_total_kzt
-        INTEGER delivery_fee_kzt
-        TEXT status
-        TEXT cancel_reason
-        TEXT comment
-    }
-    order_items {
-        INTEGER order_item_id PK
-        INTEGER order_id FK
-        TEXT item_name
-        INTEGER quantity
-        INTEGER unit_price_kzt
-    }
-    deliveries {
-        INTEGER delivery_id PK
-        INTEGER order_id FK
-        INTEGER courier_id FK
-        TEXT assigned_at
-        TEXT accepted_at
-        TEXT ready_at
-        TEXT picked_up_at
-        TEXT delivered_at
-        INTEGER promised_minutes
-        REAL delivery_minutes
-        INTEGER is_late
-        TEXT delay_reason
-        TEXT issue_reported
-        TEXT assigned_by
-    }
-    reviews {
-        INTEGER review_id PK
-        INTEGER order_id FK
-        INTEGER customer_id FK
-        INTEGER rating
-        TEXT comment
-        TEXT created_at
-    }
+    customer_addresses ||--o{ orders : "deliver to"
+    orders ||--|{ order_items : contains
+    products ||--o{ order_items : sold
+    orders ||--o{ order_status_history : "process steps + time"
+    orders ||--o{ payments : "paid by (TEST)"
+    orders ||--o| deliveries : delivered
+    couriers ||--o{ deliveries : does
+    orders ||--o| reviews : rated
+    promotions ||--o{ orders : "promo_code"
+    products { int product_id PK
+        string sku
+        string name
+        int category_id FK
+        int price_kzt
+        int reorder_point
+        int safety_stock }
+    inventory { int product_id PK
+        int on_hand
+        int reserved }
+    stock_movements { int movement_id PK
+        int product_id FK
+        string movement_type "sale|purchase_receipt|adjustment|return"
+        int qty
+        string ref_type
+        int ref_id
+        string created_at }
+    suppliers { int supplier_id PK
+        string name
+        string phone
+        int lead_time_days
+        float rating }
+    purchase_orders { int po_id PK
+        int supplier_id FK
+        string status "draft|sent|received" }
+    customers { int customer_id PK
+        string full_name
+        string phone
+        string segment "New|Regular|VIP|At risk" }
+    orders { int order_id PK
+        int customer_id FK
+        string status "new|paid|packing|ready|out_for_delivery|delivered|cancelled"
+        string promo_code
+        int discount_kzt
+        int total_kzt }
+    users { int user_id PK
+        string username
+        string password_hash
+        string role "customer|staff|manager" }
+    promotions { int promo_id PK
+        string code
+        int discount_pct
+        string target_segment }

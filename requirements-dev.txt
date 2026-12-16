@@ -1,0 +1,5 @@
+# Development only (tests, screenshots, slides). Not needed to run or deploy the app.
+-r requirements.txt
+pytest==9.2.0
+playwright==1.65.3
+python-pptx==1.0.2
