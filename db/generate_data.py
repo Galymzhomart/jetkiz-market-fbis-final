@@ -72,7 +72,10 @@ def generate(db_path: Path | str | None = None) -> Path:
     db_path = Path(db_path or DB_PATH)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
-        db_path.unlink()
+        try:
+            db_path.unlink()
+        except PermissionError:      # file still open elsewhere (Windows): schema.sql drops and re-creates all tables
+            pass
     global rng
     rng = np.random.default_rng(SEED)
     random.seed(SEED)

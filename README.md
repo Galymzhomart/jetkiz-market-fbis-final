@@ -28,10 +28,13 @@ Each role sees only its own pages, and every page checks the role again (not onl
    Manual way: `pip install -r requirements.txt` then `streamlit run streamlit_app.py`.
 2. The database `db/jetkiz_market.db` is in the repo. If the file is missing, the app creates and fills it by itself (needs ~3 s).
 3. **`reset_demo.bat`** (or `python db/generate_data.py`) resets all data to the starting demo state. Do this before every demo.
+   On the cloud (no .bat): log in as `manager1` → **Demo tools** → tick "I understand" → **Reset demo data**. The database is shared by all users, so reset right before the defense.
 4. On a phone in the same Wi-Fi: open the *Network URL* that Streamlit prints. Customer pages are made for a phone screen.
 5. Tests: `pip install -r requirements-dev.txt` then `python -m pytest -q` (logic + every page for every role).
 
 ## Test the demo story (≈ 5 min, one story across all parts)
+
+**Before you start:** log in as `manager1` → Demo tools → Reset demo data (customer2 must be *At risk*, Eggs just above the reorder point).
 
 | # | Who | Do this | You should see |
 |---|---|---|---|
@@ -77,7 +80,7 @@ Each role sees only its own pages, and every page checks the role again (not onl
 1. Push this folder to a **public GitHub repo** (the file `db/jetkiz_market.db` is committed).
 2. Go to https://share.streamlit.io → **New app** → choose the repo → branch `main` → main file path `streamlit_app.py`.
 3. **Advanced settings** → Python version **3.12** → **Deploy**. Put the link into this README (`[APP LINK]`).
-4. Note: on the cloud the database is reset when the app restarts (orders made during the demo are lost on restart).
+4. Note: on the cloud the database is reset when the app restarts, and all users share one database. Use **Demo tools → Reset demo data** (manager1) before the demo.
 
 ### Деплой (RU, кратко)
 1. Залить папку в публичный репозиторий GitHub (база `db/jetkiz_market.db` уже в репозитории).
