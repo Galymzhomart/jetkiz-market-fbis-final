@@ -190,3 +190,24 @@ def test_forecast_feeds_reorder(con):
     assert len(sug) >= 3 and (sug["forecast_source"] == "AI forecast").all()
     res = forecast.evaluate(con)
     assert res["mae_model"] > 0 and res["mae_baseline"] > 0
+
+
+def test_reset_after_long_uptime_and_ai_guard(tmp_path):
+    """Regression (cloud): module-level dates were frozen at server start, so after a reset the newest days had no sales
+    and the AI forecast was tiny (Order quantity 0). Generator must use today's date; a too-low AI forecast is replaced."""
+    import sqlite3
+    from datetime import date, timedelta
+    import generate_data
+    import forecast
+    generate_data.HISTORY_END = date.today() - timedelta(days=9)          # simulate a server started 8 days ago
+    generate_data.HISTORY_START = generate_data.HISTORY_END - timedelta(days=90)
+    p = generate_data.generate(tmp_path / "m.db")
+    con = sqlite3.connect(p); con.row_factory = sqlite3.Row
+    last = con.execute("SELECT MAX(substr(created_at,1,10)) FROM stock_movements WHERE movement_type='sale'").fetchone()[0]
+    assert last == (date.today() - timedelta(days=1)).isoformat()
+    fd = forecast.forecast_dict(forecast.forecast_demand(con))
+    ok = db.reorder_suggestions(con, fd)
+    assert len(ok) >= 3 and (ok["suggested_qty"] > 0).all()
+    tiny = {pid: [0.4] * 21 for pid in fd}                                 # a broken, far too low AI forecast
+    g = db.reorder_suggestions(con, tiny)
+    assert (g["forecast_source"] == "last 28 days average").all() and (g["suggested_qty"] > 0).all()
