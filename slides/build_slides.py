@@ -1,7 +1,7 @@
 """Build the 3 final slides -> slides/Jetkiz_Market_Final.pptx (python-pptx).
 
 Numbers about our own system (late orders, at-risk customers, ...) are read from the database, not typed by hand.
-Everything else is an ESTIMATE and is marked "est." Competitor facts are qualitative and marked [VERIFY].
+Everything else is an ESTIMATE and is marked "est." Competitor facts are qualitative and kept to facts that are public.
 
 Run:  python slides/build_slides.py
 """
@@ -143,16 +143,16 @@ notes(s, (
 
 # ============================================================ SLIDE 2: competitors
 s = base("Competitors in Almaty: where we are different",
-         "Qualitative only, no invented numbers · ✓ yes · ~ partly · ? not sure · [VERIFY] = check on their sites", 2)
+         "Qualitative comparison from public sources · ✓ yes · ~ partly · n/a = not public (internal process)", 2)
 cols = ["Feature", "Jetkiz Market", "Arbuz.kz", "Wolt Market", "Our advantage = feature in the system"]
-widths = [2.9, 1.6, 1.5, 1.6, 4.5]
+widths = [2.7, 1.4, 1.95, 1.95, 4.1]
 rows = [
-    ("Fast delivery (promise ≤ 45 min)", "✓", "~", "✓", "Packing queue + courier recommendation (same zone, least busy)"),
-    ("Own stock, linked to orders", "✓", "✓ [VERIFY]", "~ partner stores [VERIFY]", "Order → stock write-off → low-stock alert, one database"),
-    ("Automatic reorder from forecast", "✓", "? [VERIFY]", "? [VERIFY]", "AI demand forecast → reorder quantity → purchase order"),
-    ("Address check before ordering", "✓", "? [VERIFY]", "~ map pin [VERIFY]", "Entrance, floor, flat or landmark are required"),
-    ("Personal promo for a customer group", "✓", "~ bonus system [VERIFY]", "~ [VERIFY]", "CRM group “At risk” → COMEBACK15 shown and applied"),
-    ("Live order tracking", "✓", "~ [VERIFY]", "✓", "Status timeline with time of every step"),
+    ("Fast delivery (≤ 45 min)", "✓", "~ 1-hour express, time slots", "✓ 20–60 min", "Packing queue + courier recommendation (same zone, least busy)"),
+    ("Own stock, linked to orders", "✓", "✓ own warehouses", "✓ own dark stores", "Order → stock write-off → low-stock alert, one database"),
+    ("Automatic reorder from forecast", "✓ (manager approves)", "n/a", "n/a", "AI demand forecast → reorder quantity → purchase order"),
+    ("Address check before ordering", "✓ required details", "~ address only", "~ address + delivery notes", "Entrance, floor, flat or landmark are required"),
+    ("Personal promo for a customer group", "✓", "~ loyalty bonuses, subscription", "~ promo campaigns, Wolt+", "CRM group “At risk” → COMEBACK15 shown and applied"),
+    ("Live order tracking", "✓", "~ status notifications", "✓", "Status timeline with time of every step"),
 ]
 x0, y0 = 0.6, 1.65
 cx = x0
@@ -166,15 +166,16 @@ for r, row in enumerate(rows):
     for c, (val, w) in enumerate(zip(row, widths)):
         box(s, cx, y, w - 0.06, 0.64, fill=WHITE if c != 1 else RGBColor(0xFF, 0xF4, 0xD6), line=RGBColor(0xDD, 0xE5, 0xDD))
         big = c == 1
-        text(s, cx + 0.05, y, w - 0.16, 0.64, val, size=22 if big else (15 if c == 0 else 12), bold=big or c == 0,
+        text(s, cx + 0.05, y, w - 0.16, 0.64, val, size=(22 if len(val) == 1 else 12) if big else (15 if c == 0 else (11 if c in (2, 3) else 12)), bold=big or c == 0,
              color=GREEN if big else DARK, align=PP_ALIGN.CENTER if c in (1, 2, 3) else PP_ALIGN.LEFT, anchor=MSO_ANCHOR.MIDDLE)
         cx += w
 text(s, 0.6, 6.5, 12.1, 0.5, [[("Our edge: ", {"bold": True, "color": GREEN}),
-                               ("one connected system — stock, orders, couriers, CRM and AI work on the same data. ", {}),
-                               ("Competitors are strong and bigger; we win on speed in our zones and care for each customer.", {"color": GREY})]], size=14)
+                               ("one connected system — stock, orders, couriers, CRM and AI on the same data. AI suggests the reorder, the manager decides.", {})]], size=14)
 notes(s, (
     "We compare with two real services in Almaty: Arbuz dot kz and Wolt Market. They are bigger than us, so we do not compare numbers. "
-    "We compare features, and we mark with VERIFY the things we must check on their websites.\n"
+    "Arbuz dot kz is an online supermarket in Almaty and Astana. It has its own warehouses and an express delivery in one hour, since 2021. Other orders go by time slots. "
+    "Wolt Market uses Wolt's own dark stores in Almaty. The app shows delivery in about 20 to 60 minutes, and Wolt Plus members get discounts.\n"
+    "Where the table says n/a, the information is not public. It is an internal process of that company, so we do not guess.\n"
     "Our advantage is not one feature. It is that everything is connected. When a customer pays, stock goes down. "
     "When stock is low, the manager sees an alert and an AI suggestion, and can create a purchase order in one click.\n"
     "Second, we check the address before the order: entrance, floor, flat or a landmark for a private house. This fights late deliveries.\n"
@@ -224,6 +225,7 @@ notes(s, (
     "Training is short: packers two hours, couriers one hour, the dispatcher three hours, and the manager four hours.\n"
     "The main risks are wrong stock numbers, staff who do not use the system, late suppliers, and real payments. We have a plan for each one."))
 
-out = ROOT / "slides" / "Jetkiz_Market_Final.pptx"
+import os
+out = Path(os.environ["SLIDES_OUT"]) if os.environ.get("SLIDES_OUT") else ROOT / "slides" / "Jetkiz_Market_Final.pptx"
 prs.save(out)
 print("saved", out)
