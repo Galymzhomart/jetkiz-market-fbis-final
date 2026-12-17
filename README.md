@@ -95,6 +95,6 @@ Each role sees only its own pages, and every page checks the role again (not onl
 - Stock `reserved` is used for a short moment during checkout; payment converts the reservation into a sale.
 - We used an AI assistant (Claude) to help write code and documents. The team reviewed and tested the result.
 
-Repository map: see `CLAUDE.md`. ERD: `diagrams/erd.mmd`. Screenshots of the demo story: `screenshots/`.
+Repository map: see `CLAUDE.md`. ERD: `diagram/erd.mmd`. Screenshots of the demo story: `screenshots/`.
 
 <!-- FBIS final project -->

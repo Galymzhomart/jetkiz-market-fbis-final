@@ -44,7 +44,7 @@
 
 ## 3. По одному абзацу про каждую часть (каждый должен уметь рассказать любую)
 
-**Core data & ERP (Alikhan).** 20 таблиц в одной базе: categories, products, suppliers, product_suppliers, inventory, stock_movements, purchase_orders(+items), customers, customer_addresses, orders, order_items, order_status_history, payments, deliveries, couriers, reviews, users, promotions, zones. Остаток (`inventory.on_hand`) всегда равен сумме движений (`stock_movements`) — это проверяет тест. Новый заказ проверяет наличие (нельзя купить больше, чем `on_hand − reserved`), при оплате списывает остаток и сразу попадает в итоги продаж. ERD: `diagrams/erd.mmd`.
+**Core data & ERP (Alikhan).** 20 таблиц в одной базе: categories, products, suppliers, product_suppliers, inventory, stock_movements, purchase_orders(+items), customers, customer_addresses, orders, order_items, order_status_history, payments, deliveries, couriers, reviews, users, promotions, zones. Остаток (`inventory.on_hand`) всегда равен сумме движений (`stock_movements`) — это проверяет тест. Новый заказ проверяет наличие (нельзя купить больше, чем `on_hand − reserved`), при оплате списывает остаток и сразу попадает в итоги продаж. ERD: `diagram/erd.mmd`.
 
 **Business process (Adiz).** Заказ проходит `new → paid → packing → ready → out_for_delivery → delivered` (или `cancelled`). Каждый шаг — строка в `order_status_history` со временем и автором. Сотрудник видит очередь сборки со списком (по категориям), нажимает «Start packing» и «Packed → ready». Диспетчер: рекомендация курьера (та же зона → меньше заказов сегодня). Курьер: «Picked up», «Delivered», «Can't find address». Отмена возвращает остаток (`return`).
 
@@ -96,6 +96,6 @@
 - **Демо «поехало» (данные уже изменены):** на облаке — manager1 → Demo tools → Reset demo data; локально — `reset_demo.bat` → `start_demo.bat`.
 - **Страница с AI тормозит (первый запуск обучает модель ≈ 5 с):** открыть её заранее перед защитой — результат кэшируется.
 - **Телефон не подключается:** показать клиентскую часть в браузере ноутбука в узком окне (≈390 px) или скриншоты из папки `screenshots/`.
-- **Совсем всё сломалось:** показать скриншоты `screenshots/01…17` по порядку и пройти историю на них; рассказать про базу по `diagrams/erd.mmd`.
+- **Совсем всё сломалось:** показать скриншоты `screenshots/01…17` по порядку и пройти историю на них; рассказать про базу по `diagram/erd.mmd`.
 - **Ошибка в одном шаге:** не останавливаться — перейти к следующему шагу под другой ролью (история связана, но каждый шаг можно показать отдельно: например, для PO достаточно существующих заказов поставщикам в списке «Received»).
 - Заранее: проверить, что `customer2` всё ещё *At risk* (после демо он становится Regular — поэтому перед каждым прогоном делать Reset demo data).

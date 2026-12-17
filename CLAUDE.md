@@ -13,11 +13,11 @@ Task: `docs/Final_Exam_Requirements.docx`.
 - `ai/forecast.py` daily demand per product (GradientBoosting vs seasonal baseline) → feeds `db_utils.reorder_suggestions`
 - `db/schema.sql`, `db/reference_data.py`, `db/generate_data.py` (creates `db/jetkiz_market.db`; app auto-creates it if missing)
 - `tests/` pytest (logic + page smoke tests) and `tests/e2e_demo.py` (Playwright demo story + screenshots)
-- `slides/build_slides.py` → 3 slides; `docs/` README support, who_did_what, defense guide (RU); `diagrams/erd.mmd`
+- `slides/build_slides.py` → 3 slides; `docs/` README support, who_did_what, defense guide (RU); `diagram/erd.mmd`
 
 ## Rules
 - Run: `streamlit run streamlit_app.py`; tests: `python -m pytest -q`; reset data: `python db/generate_data.py`.
 - Stock rule: payment writes off stock (`stock_movements` type=sale); `inventory.on_hand` always equals the sum of movements.
 - Low stock: `on_hand - reserved <= reorder_point`. Reorder qty = forecast(lead+7 days) + safety − available − on order.
-- `db/schema.sql` and `diagrams/erd.mmd` must match. No absolute paths in code (pathlib from repo root).
+- `db/schema.sql` and `diagram/erd.mmd` must match. No absolute paths in code (pathlib from repo root).
 - Docs in simple English (B1); defense guide in Russian.
