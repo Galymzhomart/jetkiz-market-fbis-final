@@ -33,6 +33,7 @@ SEGMENTS = ["New", "Regular", "VIP", "At risk"]
 AT_RISK_DAYS = 30                 # no order for more than 30 days
 VIP_ORDERS, VIP_SPEND_KZT = 20, 150000
 REORDER_HORIZON_DAYS = 21
+FORECAST_MIN_SHARE = 0.5     # AI forecast below 50% of (28-day average x horizon) is replaced by the average
 
 
 # ================================================================ connection
@@ -705,7 +706,10 @@ def supplier_options(con, product_id: int) -> pd.DataFrame:
 
 def recent_daily_demand(con, days: int = 28) -> dict[int, float]:
     """Fallback demand (units per day) = average sales of the last `days` days. The AI forecast replaces it."""
-    since = (date.today() - timedelta(days=days)).isoformat()
+    # window ends at the last day with sales (not at the calendar date), so old data never gives zero demand
+    last = con.execute("SELECT MAX(substr(created_at, 1, 10)) FROM stock_movements WHERE movement_type = 'sale'").fetchone()[0]
+    end = min(date.today(), date.fromisoformat(last)) if last else date.today()
+    since = (end - timedelta(days=days - 1)).isoformat()
     rows = con.execute("""SELECT product_id, -SUM(qty) FROM stock_movements WHERE movement_type = 'sale'
                           AND substr(created_at, 1, 10) >= ? GROUP BY product_id""", (since,)).fetchall()
     return {r[0]: (r[1] or 0) / days for r in rows}
@@ -724,7 +728,7 @@ def reorder_suggestions(con, forecast: dict[int, list[float]] | None = None, rev
         inv = inv[(inv["available"] + inv["on_order"]) <= inv["reorder_point"]]
     else:
         inv = inv[inv["product_id"].isin(product_ids)]
-    fallback = recent_daily_demand(con) if forecast is None else {}
+    recent = recent_daily_demand(con)
     rows = []
     for r in inv.itertuples():
         opts = supplier_options(con, r.product_id)
@@ -732,11 +736,14 @@ def reorder_suggestions(con, forecast: dict[int, list[float]] | None = None, rev
             continue
         best = opts.sort_values(["is_preferred", "lead_time_days", "supplier_price_kzt"], ascending=[False, True, True]).iloc[0]
         horizon = int(best["lead_time_days"]) + review_days
+        avg28 = recent.get(r.product_id, 0.0) * horizon
         if forecast is not None and r.product_id in forecast:
             demand = float(sum(forecast[r.product_id][:horizon]))
             source = "AI forecast"
+            if demand < FORECAST_MIN_SHARE * avg28:      # safety net: the AI looks far too low -> use the recent average
+                demand, source = avg28, "last 28 days average"
         else:
-            demand = fallback.get(r.product_id, recent_daily_demand(con).get(r.product_id, 0)) * horizon
+            demand = avg28
             source = "last 28 days average"
         qty = max(0, math.ceil(demand + r.safety_stock - r.available - r.on_order))
         rows.append({"product_id": r.product_id, "name": r.name, "category": r.category, "available": r.available,

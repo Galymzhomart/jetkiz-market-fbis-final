@@ -15,7 +15,7 @@ import math
 import random
 import sqlite3
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -69,6 +69,12 @@ def person_name() -> str:
 
 
 def generate(db_path: Path | str | None = None) -> Path:
+    # The history window must follow TODAY's date at generation time. On a long-running server (Streamlit Cloud)
+    # the module-level dates would be days old after "Reset demo data" and the newest days would have no sales.
+    global HISTORY_END, HISTORY_START, N_DAYS
+    HISTORY_END = date.today() - timedelta(days=1)
+    HISTORY_START = HISTORY_END - timedelta(days=90)
+    N_DAYS = (HISTORY_END - HISTORY_START).days + 1
     db_path = Path(db_path or DB_PATH)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if db_path.exists():
